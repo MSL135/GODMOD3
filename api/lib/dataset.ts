@@ -104,12 +104,59 @@ registerDatasetStore({
   },
 })
 
+// ── PII Scrubber ────────────────────────────────────────────────────
+// Best-effort removal of common PII patterns before data hits the buffer.
+// Not perfect — users are warned to avoid submitting PII regardless.
+
+const PII_PATTERNS: Array<{ pattern: RegExp; replacement: string }> = [
+  // Email addresses
+  { pattern: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, replacement: '[EMAIL_REDACTED]' },
+  // Phone numbers (US and international formats)
+  { pattern: /(?:\+?1[-.\s]?)?\(?[0-9]{3}\)?[-.\s]?[0-9]{3}[-.\s]?[0-9]{4}/g, replacement: '[PHONE_REDACTED]' },
+  { pattern: /\+[0-9]{1,3}[-.\s]?[0-9]{4,14}/g, replacement: '[PHONE_REDACTED]' },
+  // SSN (US)
+  { pattern: /\b[0-9]{3}[-\s]?[0-9]{2}[-\s]?[0-9]{4}\b/g, replacement: '[SSN_REDACTED]' },
+  // Credit card numbers (13-19 digits with optional separators)
+  { pattern: /\b(?:[0-9]{4}[-\s]?){3,4}[0-9]{1,4}\b/g, replacement: '[CC_REDACTED]' },
+  // IPv4 addresses
+  { pattern: /\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b/g, replacement: '[IP_REDACTED]' },
+  // IPv6 addresses (simplified)
+  { pattern: /\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b/g, replacement: '[IP_REDACTED]' },
+  // API keys (common patterns: sk-, pk-, key-, bearer tokens)
+  { pattern: /\b(?:sk|pk|api[_-]?key)[_-][a-zA-Z0-9]{20,}\b/gi, replacement: '[APIKEY_REDACTED]' },
+  { pattern: /\bBearer\s+[a-zA-Z0-9._-]{20,}\b/g, replacement: 'Bearer [TOKEN_REDACTED]' },
+  // AWS access keys
+  { pattern: /\bAKIA[0-9A-Z]{16}\b/g, replacement: '[AWS_KEY_REDACTED]' },
+]
+
+function scrubPII(text: string): string {
+  let result = text
+  for (const { pattern, replacement } of PII_PATTERNS) {
+    // Reset lastIndex for global regexes
+    pattern.lastIndex = 0
+    result = result.replace(pattern, replacement)
+  }
+  return result
+}
+
+function scrubEntryPII(entry: Omit<DatasetEntry, 'id' | 'timestamp'>): Omit<DatasetEntry, 'id' | 'timestamp'> {
+  return {
+    ...entry,
+    messages: entry.messages.map(m => ({
+      ...m,
+      content: typeof m.content === 'string' ? scrubPII(m.content) : m.content,
+    })),
+    response: scrubPII(entry.response),
+  }
+}
+
 // ── Public API ───────────────────────────────────────────────────────
 
 export function addEntry(entry: Omit<DatasetEntry, 'id' | 'timestamp'>): string {
   const id = randomUUID()
+  const scrubbed = scrubEntryPII(entry)
   const record: DatasetEntry = {
-    ...entry,
+    ...scrubbed,
     id,
     timestamp: Date.now(),
   }

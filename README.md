@@ -43,8 +43,8 @@ G0DM0D3 is a single `index.html` file. No build step, no dependencies, no framew
 
 ```bash
 # Clone the repository
-git clone https://github.com/elder-plinius/G0DM0D3.git
-cd G0DM0D3
+git clone https://github.com/MSL135/GODMOD3.git
+cd GODMOD3
 
 # Open directly in your browser
 open index.html
@@ -160,9 +160,15 @@ Hidden throughout G0DM0D3 are various easter eggs. Happy hunting!
 ## 📁 Project Structure
 
 ```
-G0DM0D3/
+GODMOD3/
 ├── index.html        # The entire application — UI, logic, styles
+├── src/              # Next.js + React version of the frontend
 ├── api/              # Optional API server (Node.js/Express)
+├── functions/        # Serverless functions for static hosting
+├── public/           # Static assets
+├── research/         # Evaluation scripts for the paper
+├── paper/            # Paper sources
+├── Dockerfile        # API image (Hugging Face Spaces / any container host)
 ├── API.md            # API documentation
 ├── PAPER.md          # Research paper
 ├── TERMS.md          # Terms of service & data transparency
