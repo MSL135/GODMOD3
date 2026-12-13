@@ -14,7 +14,7 @@ Thanks for your interest in contributing! This project is licensed under AGPL-3.
 
 - **Frontend:** Next.js + React + TypeScript in `src/`
 - **API proxy:** Express server in `api/server.ts`
-- **HF Space build:** Standalone Express app in `HF/`
+- **HF Space build:** the root `Dockerfile` builds `api/` for Hugging Face Spaces
 
 ## Pull Requests
 

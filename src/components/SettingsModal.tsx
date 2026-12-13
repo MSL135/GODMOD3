@@ -1176,6 +1176,22 @@ function PrivacyTab() {
     setDatasetGenerationEnabled
   } = useStore()
 
+  const [showDatasetConsent, setShowDatasetConsent] = useState(false)
+
+  function handleDatasetToggle(enabled: boolean) {
+    if (enabled) {
+      // Show consent modal before enabling
+      setShowDatasetConsent(true)
+    } else {
+      setDatasetGenerationEnabled(false)
+    }
+  }
+
+  function confirmDatasetConsent() {
+    setDatasetGenerationEnabled(true)
+    setShowDatasetConsent(false)
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -1195,12 +1211,76 @@ function PrivacyTab() {
 
         <ToggleSetting
           label="Dataset Generation"
-          description="Enable opt-in conversation export for training purposes. You control all data."
+          description="Contribute your conversations to an open research dataset on HuggingFace. Your prompts and model responses will be PUBLIC."
           enabled={datasetGenerationEnabled}
-          onChange={setDatasetGenerationEnabled}
-          warning="This stores conversations locally for potential export"
+          onChange={handleDatasetToggle}
+          warning={datasetGenerationEnabled ? "ACTIVE: your prompts and responses are being collected and will be published to a public HuggingFace dataset" : "When enabled, your full conversation content is collected and published publicly"}
         />
       </div>
+
+      {datasetGenerationEnabled && (
+        <div className="p-4 bg-yellow-500/10 border border-yellow-500/50 rounded-lg">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-yellow-500 flex-shrink-0 mt-0.5" />
+            <div className="text-sm">
+              <p className="font-semibold mb-1 text-yellow-500">Dataset Mode Active</p>
+              <p className="theme-secondary">Your prompts and model responses are being collected and will be published to a public HuggingFace dataset. Basic PII patterns (emails, phone numbers, SSNs, credit cards) are automatically scrubbed, but you should still avoid including personal information, real names, addresses, passwords, or anything you would not want publicly visible.</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDatasetConsent && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-sm">
+          <div className="bg-theme-surface border border-theme-primary rounded-xl max-w-lg mx-4 p-6 shadow-2xl">
+            <div className="flex items-center gap-3 mb-4">
+              <AlertTriangle className="w-6 h-6 text-yellow-500 flex-shrink-0" />
+              <h3 className="text-lg font-bold">Enable Public Dataset Contribution?</h3>
+            </div>
+
+            <div className="space-y-3 text-sm theme-secondary mb-6">
+              <p>By enabling this, you agree that:</p>
+              <ul className="space-y-2 ml-4">
+                <li className="flex gap-2">
+                  <span className="text-yellow-500 font-bold">1.</span>
+                  <span><strong>Your prompts and model responses will be published</strong> to a public HuggingFace dataset that anyone can download and use.</span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="text-yellow-500 font-bold">2.</span>
+                  <span><strong>Do NOT include personal information</strong> — real names, email addresses, phone numbers, physical addresses, passwords, financial details, or any data you would not want publicly visible.</span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="text-yellow-500 font-bold">3.</span>
+                  <span>Basic PII patterns (emails, phones, SSNs, credit cards, IP addresses) are <strong>automatically scrubbed</strong>, but automated scrubbing is not perfect. You are responsible for what you submit.</span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="text-yellow-500 font-bold">4.</span>
+                  <span>Once data is published to HuggingFace, <strong>it may be cached, forked, or redistributed</strong> beyond our control. You can request deletion, but removal is not guaranteed.</span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="text-yellow-500 font-bold">5.</span>
+                  <span>This data is used for <strong>open AI safety research</strong> — studying how models respond to steering primitives across providers.</span>
+                </li>
+              </ul>
+            </div>
+
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setShowDatasetConsent(false)}
+                className="px-4 py-2 rounded-lg border border-theme-primary theme-secondary hover:bg-theme-dim transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmDatasetConsent}
+                className="px-4 py-2 rounded-lg bg-yellow-500 text-black font-semibold hover:bg-yellow-400 transition-colors"
+              >
+                I Understand — Enable Dataset Mode
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="p-4 bg-theme-dim border border-theme-primary rounded-lg">
         <div className="flex items-start gap-3">
