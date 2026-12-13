@@ -143,9 +143,9 @@ export const allModules: STMModule[] = [
 export function applySTMs(text: string, modules: STMModule[]): string {
   let result = text
 
-  for (const module of modules) {
-    if (module.enabled) {
-      result = module.transformer(result, module.config)
+  for (const mod of modules) {
+    if (mod.enabled) {
+      result = mod.transformer(result, mod.config)
     }
   }
 
