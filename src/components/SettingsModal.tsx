@@ -2258,7 +2258,7 @@ function DataTab() {
         <p className="text-sm theme-secondary leading-relaxed">
           G0DM0D3 stores everything locally in this browser — conversations, memories, settings, API keys.
           Nothing is sent to a server. There is no cloud sync, no account, no safety net.
-          If you clear your browser data or switch devices, it's gone.
+          If you clear your browser data or switch devices, it&apos;s gone.
           <strong className="theme-primary"> Export a backup regularly.</strong>
         </p>
       </div>
@@ -2299,7 +2299,7 @@ function DataTab() {
           />
         </label>
         <p className="text-xs theme-secondary px-1">
-          Import a previous backup to restore your full state. You'll confirm before anything is overwritten.
+          Import a previous backup to restore your full state. You&apos;ll confirm before anything is overwritten.
         </p>
 
         {/* Import confirmation */}
@@ -2365,7 +2365,7 @@ function DataTab() {
               <AlertTriangle className="w-5 h-5 text-red-500 flex-shrink-0" />
               <p className="text-sm">
                 This permanently deletes all {conversations.length} conversations, memories, and settings from this browser.
-                There is no undo. If you haven't exported a backup, this data is gone forever.
+                There is no undo. If you haven&apos;t exported a backup, this data is gone forever.
               </p>
             </div>
             <div className="flex gap-2">
@@ -2387,7 +2387,7 @@ function DataTab() {
           </div>
         )}
         <p className="text-xs theme-secondary px-1">
-          Wipes this browser's localStorage completely. Cannot be recovered without a backup file.
+          Wipes this browser&apos;s localStorage completely. Cannot be recovered without a backup file.
         </p>
       </div>
 
