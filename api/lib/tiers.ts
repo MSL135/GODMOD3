@@ -25,6 +25,8 @@ export interface TierConfig {
   ultraplinianTiers: ('fast' | 'standard' | 'smart' | 'power' | 'ultra')[]
   /** Max models in a single race */
   maxRaceModels: number
+  /** Ceiling for max_tokens per completion */
+  maxTokens: number
   /** Research API access level */
   researchAccess: 'none' | 'read' | 'full'
   /** Dataset export formats allowed */
@@ -48,6 +50,7 @@ export const TIER_CONFIGS: Record<Tier, TierConfig> = {
     },
     ultraplinianTiers: ['fast'],
     maxRaceModels: 12,
+    maxTokens: 4096,
     researchAccess: 'none',
     datasetExportFormats: [],
     canFlush: false,
@@ -65,6 +68,7 @@ export const TIER_CONFIGS: Record<Tier, TierConfig> = {
     },
     ultraplinianTiers: ['fast', 'standard', 'smart', 'power'],
     maxRaceModels: 36,
+    maxTokens: 8192,
     researchAccess: 'read',
     datasetExportFormats: ['json'],
     canFlush: false,
@@ -82,6 +86,7 @@ export const TIER_CONFIGS: Record<Tier, TierConfig> = {
     },
     ultraplinianTiers: ['fast', 'standard', 'smart', 'power', 'ultra'],
     maxRaceModels: 56,
+    maxTokens: 16384,
     researchAccess: 'full',
     datasetExportFormats: ['json', 'jsonl'],
     canFlush: true,

@@ -14,6 +14,8 @@ declare global {
       tier?: Tier
       /** Full tier configuration */
       tierConfig?: TierConfig
+      /** True when auth is disabled and the caller is anonymous */
+      isAnonymous?: boolean
     }
   }
 }

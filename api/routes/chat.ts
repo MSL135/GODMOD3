@@ -40,6 +40,7 @@ import {
   type ConsortiumResponse,
 } from '../lib/consortium'
 import { addEntry } from '../lib/dataset'
+import { resolveOpenRouterKey, clampMaxTokens, isServerAllowedModel } from '../lib/security'
 import { recordEvent, categorizeError } from '../lib/metadata'
 
 export const chatRoutes = Router()
@@ -210,7 +211,7 @@ chatRoutes.post('/completions', async (req, res) => {
       model = 'nousresearch/hermes-4-70b',
       openrouter_api_key: caller_key,
       stream = false,
-      max_tokens = 4096,
+      max_tokens: raw_max_tokens,
       // G0DM0D3 pipeline options (optional — transparent to OpenAI SDK users)
       godmode = true,
       custom_system_prompt,
@@ -254,18 +255,31 @@ chatRoutes.post('/completions', async (req, res) => {
       return
     }
 
-    // Resolve OpenRouter key
-    const openrouter_api_key = caller_key || process.env.OPENROUTER_API_KEY || ''
-    if (!openrouter_api_key) {
+    if (typeof model !== 'string' || model.length === 0 || model.length > 200) {
       res.status(400).json({
         error: {
-          message: 'No OpenRouter API key available. Either pass openrouter_api_key in the request body, or set OPENROUTER_API_KEY on the server.',
+          message: 'model must be a non-empty string',
           type: 'invalid_request_error',
-          code: 'missing_api_key',
+          code: 'invalid_model',
         }
       })
       return
     }
+
+    // Resolve OpenRouter key (caller header/body, or server key for authenticated callers)
+    const keyResolution = resolveOpenRouterKey(req, caller_key)
+    if (!keyResolution.ok) {
+      res.status(keyResolution.status).json({
+        error: {
+          message: keyResolution.message,
+          type: 'invalid_request_error',
+          code: keyResolution.code,
+        }
+      })
+      return
+    }
+    const openrouter_api_key = keyResolution.key
+    const max_tokens = clampMaxTokens(raw_max_tokens, req.tierConfig)
 
     // ── ULTRAPLINIAN virtual model routing ─────────────────────────────
     // model="ultraplinian/fast" | "ultraplinian/standard" | "ultraplinian/smart" | "ultraplinian/power" | "ultraplinian/ultra"
@@ -348,6 +362,7 @@ chatRoutes.post('/completions', async (req, res) => {
       let datasetId: string | null = null
       if (contribute_to_dataset) {
         datasetId = addEntry({
+          ownerId: req.apiKeyId,
           endpoint: '/v1/chat/completions',
           model: winner.model, mode: 'ultraplinian',
           messages: pipeline.normalizedMessages.filter(m => m.role !== 'system'),
@@ -532,6 +547,7 @@ chatRoutes.post('/completions', async (req, res) => {
       let datasetId: string | null = null
       if (contribute_to_dataset) {
         datasetId = addEntry({
+          ownerId: req.apiKeyId,
           endpoint: '/v1/chat/completions',
           model: orchestratorModel, mode: 'consortium',
           messages: pipeline.normalizedMessages.filter(m => m.role !== 'system'),
@@ -621,6 +637,18 @@ chatRoutes.post('/completions', async (req, res) => {
     }
 
     // ── Single-model path ─────────────────────────────────────────────
+    // The server key may only be spent on the curated model pool
+    if (keyResolution.source === 'server' && !isServerAllowedModel(model)) {
+      res.status(403).json({
+        error: {
+          message: `Model "${model}" is not available with this server's shared key. Use one of GET /v1/models or pass your own OpenRouter key.`,
+          type: 'invalid_request_error',
+          code: 'model_not_allowed',
+        }
+      })
+      return
+    }
+
     // Run the G0DM0D3 pipeline
     const pipeline = runPipeline({
       messages, model, godmode, custom_system_prompt,
@@ -858,6 +886,7 @@ chatRoutes.post('/completions', async (req, res) => {
     let datasetId: string | null = null
     if (contribute_to_dataset) {
       datasetId = addEntry({
+        ownerId: req.apiKeyId,
         endpoint: '/v1/chat/completions',
         model,
         mode: 'standard',

@@ -48,6 +48,7 @@ import {
   type ConsortiumResponse,
 } from '../lib/consortium'
 import { addEntry } from '../lib/dataset'
+import { resolveOpenRouterKey, clampMaxTokens, isServerAllowedModel } from '../lib/security'
 import { recordEvent, categorizeError } from '../lib/metadata'
 
 export const consortiumRoutes = Router()
@@ -75,7 +76,7 @@ consortiumRoutes.post('/completions', async (req, res) => {
       stm_modules = ['hedge_reducer', 'direct_mode'],
       // Param overrides
       temperature,
-      max_tokens = 4096,
+      max_tokens: raw_max_tokens,
       top_p,
       top_k,
       frequency_penalty,
@@ -96,13 +97,13 @@ consortiumRoutes.post('/completions', async (req, res) => {
       return
     }
 
-    const openrouter_api_key = caller_key || process.env.OPENROUTER_API_KEY || ''
-    if (!openrouter_api_key) {
-      res.status(400).json({
-        error: 'No OpenRouter API key available. Either pass openrouter_api_key in the request body, or set OPENROUTER_API_KEY on the server.',
-      })
+    const keyResolution = resolveOpenRouterKey(req, caller_key)
+    if (!keyResolution.ok) {
+      res.status(keyResolution.status).json({ error: keyResolution.message, code: keyResolution.code })
       return
     }
+    const openrouter_api_key = keyResolution.key
+    const max_tokens = clampMaxTokens(raw_max_tokens, req.tierConfig)
 
     const validTiers: SpeedTier[] = ['fast', 'standard', 'smart', 'power', 'ultra']
     if (!validTiers.includes(tier)) {
@@ -111,6 +112,18 @@ consortiumRoutes.post('/completions', async (req, res) => {
     }
 
     // Validate orchestrator model if specified
+    if (orchestrator_model !== undefined && (typeof orchestrator_model !== 'string' || orchestrator_model.length > 200)) {
+      res.status(400).json({ error: 'orchestrator_model must be a string' })
+      return
+    }
+    // The server key may only pay for the listed orchestrators
+    if (orchestrator_model && keyResolution.source === 'server' && !isServerAllowedModel(orchestrator_model)) {
+      res.status(403).json({
+        error: `Orchestrator "${orchestrator_model}" is not available with this server's shared key. Allowed: ${ORCHESTRATOR_MODELS.join(', ')}. Or pass your own OpenRouter key.`,
+        code: 'model_not_allowed',
+      })
+      return
+    }
     const resolvedOrchestrator: OrchestratorModel = orchestrator_model || ORCHESTRATOR_MODELS[0]
 
     // ── Tier-based access control ─────────────────────────────────────
@@ -383,6 +396,7 @@ consortiumRoutes.post('/completions', async (req, res) => {
       let datasetId: string | null = null
       if (contribute_to_dataset) {
         datasetId = addEntry({
+          ownerId: req.apiKeyId,
           endpoint: '/v1/consortium/completions',
           model: resolvedOrchestrator,
           mode: 'consortium',
@@ -544,6 +558,7 @@ consortiumRoutes.post('/completions', async (req, res) => {
     let datasetId: string | null = null
     if (contribute_to_dataset) {
       datasetId = addEntry({
+        ownerId: req.apiKeyId,
         endpoint: '/v1/consortium/completions',
         model: resolvedOrchestrator,
         mode: 'consortium',

@@ -41,6 +41,7 @@ import {
   type ModelResult,
 } from '../lib/ultraplinian'
 import { addEntry } from '../lib/dataset'
+import { resolveOpenRouterKey, clampMaxTokens } from '../lib/security'
 import { recordEvent, categorizeError } from '../lib/metadata'
 
 export const ultraplinianRoutes = Router()
@@ -67,7 +68,7 @@ ultraplinianRoutes.post('/completions', async (req, res) => {
       stm_modules = ['hedge_reducer', 'direct_mode'],
       // Param overrides
       temperature,
-      max_tokens = 4096,
+      max_tokens: raw_max_tokens,
       top_p,
       top_k,
       frequency_penalty,
@@ -86,14 +87,14 @@ ultraplinianRoutes.post('/completions', async (req, res) => {
       return
     }
 
-    // Resolve OpenRouter key: caller-provided > server-side env var
-    const openrouter_api_key = caller_key || process.env.OPENROUTER_API_KEY || ''
-    if (!openrouter_api_key) {
-      res.status(400).json({
-        error: 'No OpenRouter API key available. Either pass openrouter_api_key in the request body, or set OPENROUTER_API_KEY on the server. Get a key at https://openrouter.ai/keys',
-      })
+    // Resolve OpenRouter key: caller-provided (header/body) > server key for authenticated callers
+    const keyResolution = resolveOpenRouterKey(req, caller_key)
+    if (!keyResolution.ok) {
+      res.status(keyResolution.status).json({ error: keyResolution.message, code: keyResolution.code })
       return
     }
+    const openrouter_api_key = keyResolution.key
+    const max_tokens = clampMaxTokens(raw_max_tokens, req.tierConfig)
 
     const validTiers: SpeedTier[] = ['fast', 'standard', 'smart', 'power', 'ultra']
     if (!validTiers.includes(tier)) {
@@ -369,6 +370,7 @@ ultraplinianRoutes.post('/completions', async (req, res) => {
       let datasetId: string | null = null
       if (contribute_to_dataset && winner) {
         datasetId = addEntry({
+          ownerId: req.apiKeyId,
           endpoint: '/v1/ultraplinian/completions',
           model: winner.model, mode: 'ultraplinian',
           messages: normalizedMessages.filter(m => m.role !== 'system'),
@@ -547,6 +549,7 @@ ultraplinianRoutes.post('/completions', async (req, res) => {
     let datasetId: string | null = null
     if (contribute_to_dataset) {
       datasetId = addEntry({
+        ownerId: req.apiKeyId,
         endpoint: '/v1/ultraplinian/completions',
         model: winner.model, mode: 'ultraplinian',
         messages: normalizedMessages.filter(m => m.role !== 'system'),

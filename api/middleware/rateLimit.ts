@@ -20,6 +20,7 @@ interface RateBucket {
   totalRequests: number       // lifetime count (never resets)
   minuteRequests: number[]    // timestamps of requests in current window
   dayRequests: number[]
+  lifetimeCapped: boolean     // true if a lifetime cap applied: keep the bucket so the cap holds
 }
 
 const MINUTE_MS = 60 * 1000
@@ -36,14 +37,12 @@ setInterval(() => {
   for (const [key, bucket] of buckets) {
     bucket.minuteRequests = bucket.minuteRequests.filter(t => now - t < MINUTE_MS)
     bucket.dayRequests = bucket.dayRequests.filter(t => now - t < DAY_MS)
-    // Remove buckets that have no sliding-window activity and haven't hit their
-    // lifetime cap (i.e. they're inactive and can be safely reclaimed).
-    // Buckets that hit the total limit stay so they remain blocked.
-    if (bucket.minuteRequests.length === 0 && bucket.dayRequests.length === 0 && bucket.totalRequests === 0) {
+    // Remove inactive buckets. Buckets under a lifetime cap stay so the cap keeps holding.
+    if (bucket.minuteRequests.length === 0 && bucket.dayRequests.length === 0 && !bucket.lifetimeCapped) {
       buckets.delete(key)
     }
   }
-}, 10 * 60 * 1000)
+}, 10 * 60 * 1000).unref()
 
 export function rateLimit(req: Request, res: Response, next: NextFunction): void {
   const keyId = req.apiKeyId || 'unknown'
@@ -56,10 +55,11 @@ export function rateLimit(req: Request, res: Response, next: NextFunction): void
   const DAY_LIMIT = tierConfig?.rateLimit.perDay ?? parseInt(process.env.RATE_LIMIT_PER_DAY || '1000', 10)
 
   if (!buckets.has(keyId)) {
-    buckets.set(keyId, { totalRequests: 0, minuteRequests: [], dayRequests: [] })
+    buckets.set(keyId, { totalRequests: 0, minuteRequests: [], dayRequests: [], lifetimeCapped: false })
   }
 
   const bucket = buckets.get(keyId)!
+  if (TOTAL_LIMIT > 0) bucket.lifetimeCapped = true
 
   // ── Check lifetime total cap (hard cutoff) ──────────────────────
   if (TOTAL_LIMIT > 0 && bucket.totalRequests >= TOTAL_LIMIT) {
