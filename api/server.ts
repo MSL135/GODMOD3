@@ -34,6 +34,13 @@ import type { TierConfig } from './lib/tiers'
 const app = express()
 const PORT = parseInt(process.env.PORT || '7860', 10) // HF Spaces default
 
+// Behind a reverse proxy (HF Spaces, nginx), set TRUST_PROXY to the number of
+// proxy hops (e.g. 1) so req.ip is the real client IP for per-IP limits.
+if (process.env.TRUST_PROXY) {
+  const tp = process.env.TRUST_PROXY
+  app.set('trust proxy', /^\d+$/.test(tp) ? parseInt(tp, 10) : tp)
+}
+
 // ── Middleware ─────────────────────────────────────────────────────────
 // CORS: Allow configured origins. When self-hosting, set CORS_ORIGIN=* to allow all.
 const corsOrigins = process.env.CORS_ORIGIN === '*'
@@ -120,9 +127,7 @@ app.get('/v1/info', (_req, res) => {
       'GET  /v1/research/combined-stats': 'Combined in-memory + published stats (Pro+)',
     },
     authentication: {
-      openrouter_key: process.env.OPENROUTER_API_KEY
-        ? 'Server-provided (callers do NOT need their own OpenRouter key)'
-        : 'Caller must provide openrouter_api_key in request body',
+      openrouter_key: 'Send your own key in the X-OpenRouter-Key header (or openrouter_api_key in the body). Some deployments provide a shared key to authenticated callers, limited to the models in GET /v1/models.',
       api_key: 'Send Authorization: Bearer <your-api-key> (if server has GODMODE_API_KEY set)',
       tier_assignment: 'Set GODMODE_TIER_KEYS="enterprise:key1,pro:key2" to assign tiers to keys',
     },
@@ -183,7 +188,7 @@ app.get('/v1/models', (_req, res) => {
 })
 
 // ── Tier Info Endpoint (authenticated) ────────────────────────────────
-app.get('/v1/tier', apiKeyAuth, (req, res) => {
+app.get('/v1/tier', apiKeyAuth, rateLimit, (req, res) => {
   const tier = req.tier || 'free'
   const config: TierConfig = req.tierConfig
   res.json({
@@ -219,7 +224,7 @@ app.use('/v1/feedback', apiKeyAuth, rateLimit, feedbackRoutes)
 app.use('/v1/dataset', apiKeyAuth, rateLimit, tierGate('dataset:export'), datasetRoutes)
 
 // Metadata: stats open to all auth'd users, events gated to Enterprise
-app.use('/v1/metadata', apiKeyAuth, metadataRoutes) // individual route-level gating in metadata routes
+app.use('/v1/metadata', apiKeyAuth, rateLimit, metadataRoutes) // individual route-level gating in metadata routes
 
 // Research: Pro+ for read access, Enterprise for full access
 app.use('/v1/research', apiKeyAuth, rateLimit, tierGate('research:read'), researchRoutes)
@@ -281,7 +286,9 @@ app.listen(PORT, '0.0.0.0', () => {
   `)
 
   if (!process.env.GODMODE_API_KEY && !process.env.GODMODE_API_KEYS) {
-    console.warn('  ⚠  WARNING: No GODMODE_API_KEY or GODMODE_API_KEYS set — all routes are unauthenticated!')
+    console.warn(process.env.NODE_ENV === 'production' && process.env.ALLOW_ANONYMOUS !== 'true'
+      ? '  ⚠  WARNING: No GODMODE_API_KEY or GODMODE_API_KEYS set — authenticated routes return 503 (production fails closed)'
+      : '  ⚠  WARNING: No GODMODE_API_KEY or GODMODE_API_KEYS set — anonymous access ON (per-IP limits, no server OpenRouter key)')
   }
 
   if (!process.env.GODMODE_TIER_KEYS) {

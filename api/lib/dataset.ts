@@ -106,10 +106,21 @@ registerDatasetStore({
 
 // ── Public API ───────────────────────────────────────────────────────
 
-export function addEntry(entry: Omit<DatasetEntry, 'id' | 'timestamp'>): string {
+// Who contributed each entry (hashed API key id). Kept apart from the entry so it is
+// never exported or published, and used only to authorize deletion.
+const entryOwners = new Map<string, string>()
+
+export function addEntry(entry: Omit<DatasetEntry, 'id' | 'timestamp'> & { ownerId?: string }): string {
   const id = randomUUID()
+  const { ownerId, ...data } = entry
+  if (ownerId) entryOwners.set(id, ownerId)
+  if (entryOwners.size > MAX_ENTRIES * 2) {
+    // Drop owners of entries that were trimmed or flushed out of memory
+    const live = new Set(dataset.map(e => e.id))
+    for (const key of entryOwners.keys()) if (!live.has(key) && key !== id) entryOwners.delete(key)
+  }
   const record: DatasetEntry = {
-    ...entry,
+    ...data,
     id,
     timestamp: Date.now(),
   }
@@ -137,11 +148,17 @@ export function addFeedbackToEntry(
   return true
 }
 
-export function deleteEntry(id: string): boolean {
+export type DeleteResult = 'deleted' | 'not_found' | 'forbidden'
+
+/** Delete an entry. Only the key that contributed it may delete it. */
+export function deleteEntry(id: string, requesterId: string | undefined): DeleteResult {
   const idx = dataset.findIndex(e => e.id === id)
-  if (idx === -1) return false
+  if (idx === -1) return 'not_found'
+  const owner = entryOwners.get(id)
+  if (!owner || !requesterId || owner !== requesterId) return 'forbidden'
   dataset.splice(idx, 1)
-  return true
+  entryOwners.delete(id)
+  return 'deleted'
 }
 
 export function getDataset(): DatasetEntry[] {

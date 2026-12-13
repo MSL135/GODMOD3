@@ -45,10 +45,12 @@ datasetRoutes.get('/export', (req, res) => {
 
 datasetRoutes.delete('/:id', (req, res) => {
   const { id } = req.params
-  const deleted = deleteEntry(id)
+  const result = deleteEntry(id, req.apiKeyId)
 
-  if (deleted) {
+  if (result === 'deleted') {
     res.json({ deleted: true, id })
+  } else if (result === 'forbidden') {
+    res.status(403).json({ error: 'Only the API key that contributed this entry can delete it', id })
   } else {
     res.status(404).json({ error: 'Entry not found', id })
   }

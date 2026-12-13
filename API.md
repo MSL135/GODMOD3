@@ -18,7 +18,23 @@ docker run -p 7860:7860 -e GODMODE_API_KEY=your-secret-key g0dm0d3-api
 
 ## Authentication
 
-Set `GODMODE_API_KEY` (single key) or `GODMODE_API_KEYS` (comma-separated) as environment variables. If neither is set, auth is disabled (open access for local dev).
+Set `GODMODE_API_KEY` (single key) or `GODMODE_API_KEYS` (comma-separated) as environment variables.
+
+If neither is set:
+
+- With `NODE_ENV=production`, every authenticated route returns `503` (the API fails closed). Set `ALLOW_ANONYMOUS=true` only if you really want an open deployment.
+- Otherwise (local dev), requests are anonymous, rate-limited per IP, and **cannot** use the server's `OPENROUTER_API_KEY`: anonymous callers must send their own OpenRouter key.
+
+Security-related environment variables:
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `ALLOW_ANONYMOUS` | unset | `true` allows anonymous access in production |
+| `TRUST_PROXY` | unset | Express `trust proxy` value (e.g. `1` behind HF Spaces/nginx) so per-IP limits see the real client IP |
+| `AUTH_FAIL_LIMIT` | `20` | Failed key attempts allowed per IP per 15 minutes before `429` |
+| `SERVER_KEY_EXTRA_MODELS` | unset | Comma-separated models added to the shared-key allowlist |
+
+When the server's `OPENROUTER_API_KEY` pays for a request, only the models listed by `GET /v1/models` (plus `SERVER_KEY_EXTRA_MODELS`) are accepted, and `max_tokens` is capped per tier (Free 4096, Pro 8192, Enterprise 16384). Callers can send their own OpenRouter key in the `X-OpenRouter-Key` header (preferred) or as `openrouter_api_key` in the body.
 
 ```bash
 curl -H "Authorization: Bearer your-secret-key" ...
